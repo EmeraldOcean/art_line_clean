@@ -14,7 +14,6 @@ dependencies = [
 ]
 
 [project.scripts]
-lineclean = "lineclean.cli:main"
 lineclean-gui = "lineclean.gui.__main__:main"
 
 [build-system]

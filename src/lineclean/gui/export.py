@@ -1,6 +1,6 @@
 """GUI 결과 저장 (Qt 없음).
 
-원본 보호는 CLI와 같다: 입력 폴더·samples/input/ 안이나 기존 파일에는 쓰지 않는다 (io.check_output_path).
+원본 보호: 입력 폴더·samples/input/ 안이나 기존 파일에는 쓰지 않는다 (io.check_output_path).
 하나라도 쓸 수 없으면 아무것도 쓰지 않는다. 비생성 위반이 있으면 저장하지 않는다 (절대 원칙 1, D-20).
 """
 
@@ -43,20 +43,22 @@ def plan_export(png: Path, sheet: bool, settings: bool) -> ExportPlan:
     )
 
 
-def cli_command(input_path: Path, plan: ExportPlan, options: Options) -> str:
-    """저장한 설정으로 같은 결과를 CLI로 다시 만드는 명령."""
-    parts = ["uv", "run", "python", "-m", "lineclean", str(input_path), "-o", "<새 출력.png>"]
-    if options.merge == "auto":
-        parts.append("--merge")
-    elif options.merge == "pick":
-        parts += ["--merge-ids", ",".join(str(i) for i in sorted(options.merge_ids)) or "<없음>"]
-    if options.smooth:
-        parts.append("--smooth")
-    if options.render:
-        parts.append("--render")
+def stage_summary(options: Options) -> str:
+    """저장할 때 켠 단계 (설정 파일에는 단계 켜기·고른 후보가 없으므로 머리말에 적는다)."""
+    if options.merge == "pick":
+        merge = "고르기 " + (", ".join(str(i) for i in sorted(options.merge_ids)) or "(없음)")
+    else:
+        merge = {"auto": "자동", "off": "끄기"}[options.merge]
+    onoff = lambda b: "켬" if b else "끔"
+    return f"덧그림 병합 {merge} · 떨림 완화 {onoff(options.smooth)} · 다시 그리기 {onoff(options.render)}"
+
+
+def gui_command(input_path: Path, plan: ExportPlan) -> str:
+    """저장한 설정으로 GUI를 다시 여는 명령."""
+    parts = ["uv", "run", "python", "-m", "lineclean.gui", str(input_path)]
     if plan.settings is not None:
         parts += ["--config", str(plan.settings)]
-    return " ".join(shlex.quote(p) if not p.startswith("<") else p for p in parts)
+    return " ".join(shlex.quote(p) for p in parts)
 
 
 def export_result(stages: StageResult, checks: list[Check], cfg: Config, options: Options,
@@ -86,7 +88,8 @@ def export_result(stages: StageResult, checks: list[Check], cfg: Config, options
         header = (f"lineclean GUI에서 저장한 설정\n"
                   f"원본: {input_path}\n"
                   f"결과: {plan.png}\n"
-                  f"같은 결과를 CLI로 만들기:\n  {cli_command(input_path, plan, options)}")
+                  f"단계: {stage_summary(options)}\n"
+                  f"이 설정으로 다시 열기 (단계는 위와 같이 켜기):\n  {gui_command(input_path, plan)}")
         written.append(_write_new(plan.settings, config_to_toml(cfg, header).encode("utf-8")))
     return written
 

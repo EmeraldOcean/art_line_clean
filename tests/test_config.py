@@ -4,9 +4,9 @@ from dataclasses import asdict, fields
 import numpy as np
 import pytest
 
-from lineclean.cli import EXIT_OK, EXIT_USAGE, main
 from lineclean.config import Config, ConfigError, config_from_dict, load_config
-from lineclean.io import PROJECT_ROOT, load_rgba, save_rgba
+from lineclean.io import PROJECT_ROOT
+from lineclean.pipeline import Options, run_stages
 from lineclean.synthetic import generate_all
 
 SHIPPED = PROJECT_ROOT / "lineclean.default.toml"  # 템플릿 (내 설정 lineclean.toml은 git 밖)
@@ -83,45 +83,38 @@ def test_load_without_path_uses_cwd_file_or_defaults(tmp_path, monkeypatch):
     assert cfg.source.endswith("lineclean.toml")
 
 
-# ---- CLI ---------------------------------------------------------------------
+# ---- 설정이 처리에 반영됨 ----------------------------------------------------
 
 @pytest.fixture(scope="module")
 def cases():
     return generate_all()
 
 
-def test_cli_config_changes_behavior(tmp_path, cases, capsys):
-    src = save_rgba(cases["double_partial"], tmp_path / "in" / "dp.png")
+def test_config_changes_behavior(tmp_path, cases):
+    rgba = cases["double_partial"]
     loose = tmp_path / "loose.toml"
     loose.write_text("[merge]\nmin_cover = 0.4\n", encoding="utf-8")
-
-    assert main([str(src), "-o", str(tmp_path / "out" / "a.png"), "--merge", "--config", str(SHIPPED)]) == EXIT_OK
-    assert "병합: 0개" in capsys.readouterr().out
-    assert main([str(src), "-o", str(tmp_path / "out" / "b.png"), "--merge", "--config", str(loose)]) == EXIT_OK
-    out = capsys.readouterr().out
-    assert "병합: 1개" in out
-    assert f"설정: {loose}" in out
+    strict = run_stages(rgba, load_config(SHIPPED), Options(merge="auto"))
+    assert sum(d.merged for d in strict.merge.decisions) == 0
+    relaxed = run_stages(rgba, load_config(loose), Options(merge="auto"))
+    assert sum(d.merged for d in relaxed.merge.decisions) == 1
 
 
 @pytest.mark.parametrize("content", [None, "[merge]\nmin_cover = 2\n", "[oops]\n"])
-def test_cli_bad_config_writes_nothing(tmp_path, cases, content):
-    src = save_rgba(cases["line"], tmp_path / "in" / "l.png")
+def test_bad_config_is_refused(tmp_path, content):
     cfg = tmp_path / "c.toml"
     if content is not None:
         cfg.write_text(content, encoding="utf-8")
-    out_dir = tmp_path / "out"
-    assert main([str(src), "-o", str(out_dir / "l.png"), "--render", "--config", str(cfg)]) == EXIT_USAGE
-    assert not out_dir.exists()
+    with pytest.raises(ConfigError):
+        load_config(cfg)
 
 
-def test_cli_shipped_config_equals_no_config(tmp_path, cases, monkeypatch):
-    src = save_rgba(cases["pencil_texture"], tmp_path / "in" / "p.png")
+def test_shipped_config_equals_no_config(tmp_path, cases, monkeypatch):
     monkeypatch.chdir(tmp_path)  # 현재 폴더에 lineclean.toml 없음 → 코드 기본값
-    assert main([str(src), "-o", str(tmp_path / "out" / "b.png"), "--smooth", "--render", "--no-sheet",
-                 "--config", str(SHIPPED)]) == EXIT_OK
-    assert main([str(src), "-o", str(tmp_path / "out" / "c.png"), "--smooth", "--render", "--no-sheet"]) == EXIT_OK
-    b, _ = load_rgba(tmp_path / "out" / "b.png")
-    c, _ = load_rgba(tmp_path / "out" / "c.png")
+    rgba = cases["pencil_texture"]
+    opts = Options(smooth=True, render=True)
+    b = run_stages(rgba, load_config(SHIPPED), opts).rgba
+    c = run_stages(rgba, load_config(), opts).rgba
     assert np.array_equal(b, c)
 
 

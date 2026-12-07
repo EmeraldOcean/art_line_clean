@@ -1,4 +1,4 @@
-"""pipeline.run_stages / run_checks (M7, D-20): CLI·GUI 공용 처리와 단계별 캐시."""
+"""pipeline.run_stages / run_checks (M7, D-20): 처리와 단계별 캐시, 검사."""
 
 from dataclasses import replace
 
@@ -115,3 +115,51 @@ def test_checks_catch_generated_ink(cases):
     assert not checks["nongeneration"].ok
     assert "위반 25픽셀" in checks["nongeneration"].message
     assert set(checks) == {"nongeneration", "topology"}  # 꺼진 단계의 검사는 없음
+
+
+# ---- 검사 (예전 CLI 테스트에서 옮김) ----
+
+def _check(checks, name):
+    return next(c for c in checks if c.name == name)
+
+
+@pytest.mark.parametrize("name", ["line", "overdraw3_gap1", "cross_x", "faint_thin", "tapered", "overdraw2_gap3"])
+def test_identity_passes_all_checks(cases, name):
+    out = run_stages(cases[name], Config(), Options())
+    assert np.array_equal(out.rgba, cases[name])
+    assert all(c.ok for c in run_checks(out, Config()))
+
+
+def test_identity_reports_topology_counts(cases):
+    out = run_stages(cases["y_then_cross"], Config(), Options())
+    msg = _check(run_checks(out, Config()), "topology").message
+    assert msg == "위상 검사: 처리 영역 밖 변화 없음 (X 2, T/Y 1, 끝점 5, 기타 0)"
+
+
+@pytest.mark.parametrize("name", sorted(generate_all()))
+def test_merge_keeps_topology_outside_processed_area(cases, name):
+    out = run_stages(cases[name], Config(), Options(merge="auto"))
+    checks = run_checks(out, Config())
+    assert all(c.ok for c in checks), [c.message for c in checks]
+
+
+def test_pick_merges_only_selected(cases):
+    rgba = cases["double_partial"]
+    assert np.array_equal(run_stages(rgba, Config(), Options(merge="auto")).rgba, rgba)
+    picked = run_stages(rgba, Config(), Options(merge="pick", merge_ids=frozenset({1})))
+    assert not np.array_equal(picked.rgba, rgba)
+
+
+@pytest.mark.parametrize("opts", [Options(smooth=True), Options(merge="pick", merge_ids=frozenset({1}), smooth=True)])
+def test_smooth_passes_strict_topology_check(cases, opts):
+    out = run_stages(cases["overdraw2_gap3"], Config(), opts)
+    check = _check(run_checks(out, Config()), "smooth_topology")
+    assert check.ok and "변화 없음" in check.message
+
+
+@pytest.mark.parametrize("opts", [Options(render=True),
+                                  Options(merge="pick", merge_ids=frozenset({1}), smooth=True, render=True)])
+def test_render_passes_connectivity_check(cases, opts):
+    out = run_stages(cases["overdraw2_gap3"], Config(), opts)
+    check = _check(run_checks(out, Config()), "connectivity")
+    assert check.ok and "변화 없음" in check.message

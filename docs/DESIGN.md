@@ -20,7 +20,6 @@
 | config.py | 설정 파일(lineclean.toml) 읽기·검증, 단계 공용 파라미터 | M6 |
 | compare.py | 비교 시트, 차이 이미지, 체커보드 배경 | M0 |
 | synthetic.py | 합성 테스트 이미지 생성 | M0 |
-| cli.py / \_\_main\_\_.py | 명령행 진입점 | M0 (항등 처리) |
 | mask.py | 알파 → 잉크 마스크/농도 | M1 |
 | graph.py | 선 그래프 자료구조, 추출 | M1 |
 | merge.py | 덧그림 판정·중간선 병합·판정 기록 | M2 |
@@ -28,8 +27,8 @@
 | junction.py | 얕은 X 교차 정리, 위상 요약·비교 | M3 |
 | smooth.py | 떨림 완화 (중심선 평활 + 원본 픽셀 옮기기) | M4 |
 | render.py | 획 렌더링 (원형 브러시, 합성 이미지·M2 병합선 공유), M5 깔끔한 선화 다시 그리기 | M2, M5 |
-| pipeline.py | 단계 실행(병합→평활→다시 그리기)·단계별 캐시·무결성 검사, CLI와 GUI 공용 | M7 |
-| gui/ | GUI: api(화면이 부르는 Python 쪽), app(pywebview 창), devserver(--browser), static/(HTML·CSS·JS), slider_spec·export | M7 |
+| pipeline.py | 단계 실행(병합→평활→다시 그리기)·단계별 캐시·무결성 검사 (GUI가 사용) | M7 |
+| gui/ | GUI (유일한 진입점 `gui/__main__.py`, D-21): api(화면이 부르는 Python 쪽), app(pywebview 창), devserver(--browser), static/(HTML·CSS·JS), slider_spec·export | M7 |
 
 ## 4. 알고리즘 후보와 현재 판단
 **그래프 추출은 확정(D-8)**: `skeletonize` + α ≥ 16, 블러·히스테리시스 없음, 잔가지 가지치기.

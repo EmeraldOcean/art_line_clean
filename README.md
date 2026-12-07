@@ -82,38 +82,11 @@ Copy-Item lineclean.default.toml lineclean.toml
 ```
 
 GUI에서 저장한 `_settings.toml`도 같은 형식이라, 마음에 든 설정을 `lineclean.toml`로 복사해 다음 시작 설정으로 쓸 수 있다.
-다른 설정으로 시작하려면 `--config`를 준다.
+다른 설정으로 시작하려면 `--config`를 준다. `_settings.toml` 맨 위에는 그때 켠 단계(병합 모드·고른 후보·떨림 완화·다시 그리기)와 다시 여는 명령이 적혀 있다.
 
 ```powershell
-uv run python -m lineclean.gui --config .\output\rough_clean_settings.toml
+uv run python -m lineclean.gui .\samples\input\rough.png --config .\output\rough_clean_settings.toml
 ```
-
-## 명령행 (CLI)
-GUI와 같은 처리를 명령으로 실행한다. 여러 장을 처리하거나 GUI에서 저장한 결과를 다시 만들 때 쓴다.
-GUI에서 저장한 `_settings.toml` 맨 위에 같은 결과를 만드는 명령이 적혀 있다.
-
-```powershell
-# 병합(자동) + 떨림 완화 + 다시 그리기
-uv run python -m lineclean .\samples\input\rough.png -o .\output\rough_clean.png --merge --smooth --render
-
-# 고른 후보만 병합 (번호는 --merge로 만든 <출력>_merge_overlay.png와 _merge_log.csv에서 확인)
-uv run python -m lineclean .\samples\input\rough.png -o .\output\rough_clean.png --merge-ids 3,7 --smooth --render
-
-# 다른 설정 파일로
-uv run python -m lineclean .\samples\input\rough.png -o .\output\try1.png --merge --render --config configs\try1.toml
-```
-
-| 옵션 | 내용 |
-|---|---|
-| `--merge` | 덧그림 병합 (확실한 후보만 자동). 후보 오버레이·기록 CSV도 저장 |
-| `--merge-ids N,N` | 고른 후보만 병합 |
-| `--smooth` | 떨림 완화 (원본 픽셀을 최대 1px 옮김) |
-| `--render` | 깔끔한 선화로 다시 그리기 |
-| `--topology-overlay` | 획과 교차점을 그린 `<출력>_topology.png` 저장 |
-| `--config 파일` | 설정 파일 지정 |
-| `--sheet 파일` / `--no-sheet` | 비교 시트 경로 지정 / 만들지 않음 |
-
-옵션이 없으면 그대로 복사한다(항등). 처리 후에는 비생성·연결·위상 검사 결과를 출력하고, 실패하면 종료 코드 1이다.
 
 ## 개발 (PowerShell)
 ```powershell
@@ -123,7 +96,7 @@ uv run python experiments\m1_extract.py                   # M1 선 그래프 추
 ```
 
 ## 폴더
-- `src/lineclean/` 코드 (`gui/`는 GUI) · `tests/` 테스트 · `samples/input/` 원본(읽기 전용)
+- `src/lineclean/` 코드 (`gui/`는 GUI, 시작 파일은 `gui/__main__.py`) · `tests/` 테스트 · `samples/input/` 원본(읽기 전용)
 - `samples/synthetic/` 합성 테스트 이미지 · `output/` 결과물(git 제외)
 
 ## 문서

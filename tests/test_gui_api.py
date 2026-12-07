@@ -280,3 +280,17 @@ def test_failed_check_tip_lists_details(image, monkeypatch):
     tips = {c["name"]: c["tip"] for c in api.checks(1)["checks"]}
     assert tips["nongeneration"].endswith("): 위반 16픽셀")
     assert tips["topology"].startswith("위상 검사 (처리한 곳 밖에서")
+
+
+def test_settings_header_names_stages_and_gui_command(image, tmp_path):
+    api = GuiApi(Config())
+    api.open_path(image)
+    opts = {"merge": "pick", "smooth": False, "render": True}
+    process(api, 1, options=opts)
+    sel = api.toggle_candidate(1)["selection"]
+    process(api, 2, options=opts, selection=sel)
+    r = api.save(False, True, str(tmp_path / "out" / "r.png"))
+    head = open(r["files"][1], encoding="utf-8").read().split("\n[", 1)[0]
+    assert "단계: 덧그림 병합 고르기 1 · 떨림 완화 끔 · 다시 그리기 켬" in head
+    assert "python -m lineclean.gui" in head and "--config" in head
+    assert "CLI" not in head

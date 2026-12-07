@@ -1,4 +1,4 @@
-"""처리 단계 실행과 무결성 검사 (CLI와 GUI가 함께 쓴다, M7·D-20).
+"""처리 단계 실행과 무결성 검사 (GUI가 쓴다, M7·D-20·D-21).
 
 흐름: 원본 → 병합(선택) → 평활(선택) → 다시 그리기(선택).
 `StageCache`를 넘기면 단계마다 "그 단계까지의 입력·파라미터"가 같을 때 지난 결과를 다시 쓴다.
@@ -133,12 +133,12 @@ def run_stages(original: np.ndarray, cfg: Config, options: Options,
 class Check:
     name: str  # nongeneration / connectivity / topology / smooth_topology
     ok: bool
-    message: str  # CLI가 출력하는 한 줄
+    message: str  # 검사 결과 한 줄
     details: list[str] = field(default_factory=list)
 
 
 def run_checks(stages: StageResult, cfg: Config, cache: StageCache | None = None) -> list[Check]:
-    """처리 결과 검사. 하나라도 ok가 아니면 CLI는 종료 코드 1, GUI는 표시만 (비생성 위반이면 저장 막음)."""
+    """처리 결과 검사. GUI는 결과를 표시하고, 비생성 위반이면 저장을 막는다."""
     gp, jp, checks = cfg.graph, cfg.junction, cfg.checks
     original, result = stages.original, stages.rgba
     out: list[Check] = []

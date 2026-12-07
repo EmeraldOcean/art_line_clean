@@ -26,5 +26,5 @@
 
 ## 명령 (PowerShell)
 - 테스트: `uv run pytest`
-- 실행: `uv run python -m lineclean <입력.png> -o <출력.png>`
+- 실행: `uv run python -m lineclean.gui [입력.png]` (GUI만 있음, CLI 없음 — D-21)
 - 경로는 코드에서 `pathlib`로만 다룬다 (Windows/macOS 공통).

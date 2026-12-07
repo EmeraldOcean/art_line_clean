@@ -211,7 +211,7 @@ class GuiApi:
         if self._stale(request_id):
             return {"stale": True}
 
-        # 골랐지만 안전 검사로 병합하지 않은 후보 (CLI의 "고른 후보지만 병합하지 않음"과 같음)
+        # 골랐지만 안전 검사로 병합하지 않은 후보
         refused = [{"n": c["n"], "reason": c["reason"]} for c in candidates if c["picked"] and not c["merged"]]
         notes = []
         if stages.render is not None:

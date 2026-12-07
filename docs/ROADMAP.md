@@ -192,3 +192,11 @@ M2 이후 범위·순서는 M1 결과에 따라 제안 후 승인으로 확정�
 - 미해결:
   - 계산은 중간에 멈출 수 없어, 값을 빠르게 연달아 바꾸면 앞 계산이 끝날 때까지 기다린다 (지금 속도에서는 test.png 기준 최대 약 1초)
   - 도움말은 저장소 루트의 `lineclean.default.toml`을 읽는다. 다른 곳에 설치하면 도움말이 비어 보인다
+
+### CLI 제거 (2026-12-07)
+- 사용자 결정으로 명령행 진입점을 지우고 GUI만 남김 (D-21). 시작 파일: `src/lineclean/gui/__main__.py` (`uv run python -m lineclean.gui`)
+- 지움: `cli.py`, `lineclean/__main__.py`, `lineclean` 스크립트, `tests/test_cli.py`
+- CLI 테스트의 처리·검사 확인(항등, 합성 전 케이스 병합 후 위상, 고른 후보만 병합, 평활 위상, 다시 그리기 연결, 설정 반영)은 `test_pipeline.py`·`test_config.py`로 옮김
+- GUI 저장 설정 머리말: CLI 명령 → 켠 단계 + GUI 다시 열기 명령
+- 위 M0~M6 기록의 CLI 명령·옵션(`--merge`, `--merge-ids` 등)은 그때의 기록으로 남김
+- 검증: pytest 246개 통과 + 알려진 한계 1개(xfail)

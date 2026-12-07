@@ -499,7 +499,6 @@ async function main() {
   $("#open-btn").addEventListener("click", openDialog);
   $("#drop-open").addEventListener("click", openDialog);
   $("#save-btn").addEventListener("click", save);
-  $("#save-top").addEventListener("click", save);
   $("#zoom-fit").addEventListener("click", fit);
   $("#zoom-100").addEventListener("click", actual);
   $("#zoom-in").addEventListener("click", () => { const { w, h } = vpSize(); zoomAt(1.25, w / 2, h / 2); });

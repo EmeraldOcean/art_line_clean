@@ -13,34 +13,34 @@ SHIPPED = PROJECT_ROOT / "lineclean.default.toml"  # 템플릿 (내 설정 linec
 
 
 def test_shipped_file_matches_code_defaults():
-    with open(SHIPPED, "rb") as f:
-        data = tomllib.load(f)
-    defaults = Config()
-    for f in fields(Config):
-        if f.name == "source":
-            continue
-        section = asdict(getattr(defaults, f.name))
-        # 모든 파라미터가 빠짐없이, 기본값 그대로 적혀 있어야 한다
-        assert data[f.name] == section, f.name
+  with open(SHIPPED, "rb") as f:
+    data = tomllib.load(f)
+  defaults = Config()
+  for f in fields(Config):
+    if f.name == "source":
+      continue
+    section = asdict(getattr(defaults, f.name))
+    # 모든 파라미터가 빠짐없이, 기본값 그대로 적혀 있어야 한다
+    assert data[f.name] == section, f.name
 
 
 def test_shipped_file_has_a_comment_for_every_key():
-    lines = SHIPPED.read_text(encoding="utf-8").splitlines()
-    for i, line in enumerate(lines):
-        if "=" in line and not line.lstrip().startswith("#") and not line.startswith("["):
-            assert lines[i - 1].lstrip().startswith("#"), f"주석 없는 키: {line}"
+  lines = SHIPPED.read_text(encoding="utf-8").splitlines()
+  for i, line in enumerate(lines):
+    if "=" in line and not line.lstrip().startswith("#") and not line.startswith("["):
+      assert lines[i - 1].lstrip().startswith("#"), f"주석 없는 키: {line}"
 
 
 def test_empty_and_partial_files_use_defaults():
-    assert config_from_dict({}) == Config(source="코드 기본값")
-    cfg = config_from_dict({"render": {"fringe_px": 0.0}})
-    assert cfg.render.fringe_px == 0.0
-    assert cfg.render.max_width_ratio == Config().render.max_width_ratio
-    assert cfg.merge == Config().merge
+  assert config_from_dict({}) == Config(source="코드 기본값")
+  cfg = config_from_dict({"render": {"fringe_px": 0.0}})
+  assert cfg.render.fringe_px == 0.0
+  assert cfg.render.max_width_ratio == Config().render.max_width_ratio
+  assert cfg.merge == Config().merge
 
 
 def test_int_given_for_float_is_accepted():
-    assert config_from_dict({"merge": {"blend_widths": 4}}).merge.blend_widths == 4.0
+  assert config_from_dict({"merge": {"blend_widths": 4}}).merge.blend_widths == 4.0
 
 
 @pytest.mark.parametrize(
@@ -59,130 +59,130 @@ def test_int_given_for_float_is_accepted():
     ],
 )
 def test_bad_values_are_rejected_with_reason(data, words):
-    with pytest.raises(ConfigError) as e:
-        config_from_dict(data)
-    for w in words:
-        assert w in str(e.value)
+  with pytest.raises(ConfigError) as e:
+    config_from_dict(data)
+  for w in words:
+    assert w in str(e.value)
 
 
 def test_load_missing_file_and_broken_toml(tmp_path):
-    with pytest.raises(ConfigError, match="없습니다"):
-        load_config(tmp_path / "nope.toml")
-    broken = tmp_path / "broken.toml"
-    broken.write_text("[merge\nmin_cover = ", encoding="utf-8")
-    with pytest.raises(ConfigError, match="형식 오류"):
-        load_config(broken)
+  with pytest.raises(ConfigError, match="없습니다"):
+    load_config(tmp_path / "nope.toml")
+  broken = tmp_path / "broken.toml"
+  broken.write_text("[merge\nmin_cover = ", encoding="utf-8")
+  with pytest.raises(ConfigError, match="형식 오류"):
+    load_config(broken)
 
 
 def test_load_without_path_uses_cwd_file_or_defaults(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
-    assert load_config().source == "코드 기본값"
-    (tmp_path / "lineclean.toml").write_text("[render]\nfringe_px = 0.2\n", encoding="utf-8")
-    cfg = load_config()
-    assert cfg.render.fringe_px == 0.2
-    assert cfg.source.endswith("lineclean.toml")
+  monkeypatch.chdir(tmp_path)
+  assert load_config().source == "코드 기본값"
+  (tmp_path / "lineclean.toml").write_text("[render]\nfringe_px = 0.2\n", encoding="utf-8")
+  cfg = load_config()
+  assert cfg.render.fringe_px == 0.2
+  assert cfg.source.endswith("lineclean.toml")
 
 
 # ---- 설정이 처리에 반영됨 ----------------------------------------------------
 
 @pytest.fixture(scope="module")
 def cases():
-    return generate_all()
+  return generate_all()
 
 
 def test_config_changes_behavior(tmp_path, cases):
-    rgba = cases["double_partial"]
-    loose = tmp_path / "loose.toml"
-    loose.write_text("[merge]\nmin_cover = 0.4\n", encoding="utf-8")
-    strict = run_stages(rgba, load_config(SHIPPED), Options(merge="auto"))
-    assert sum(d.merged for d in strict.merge.decisions) == 0
-    relaxed = run_stages(rgba, load_config(loose), Options(merge="auto"))
-    assert sum(d.merged for d in relaxed.merge.decisions) == 1
+  rgba = cases["double_partial"]
+  loose = tmp_path / "loose.toml"
+  loose.write_text("[merge]\nmin_cover = 0.4\n", encoding="utf-8")
+  strict = run_stages(rgba, load_config(SHIPPED), Options(merge="auto"))
+  assert sum(d.merged for d in strict.merge.decisions) == 0
+  relaxed = run_stages(rgba, load_config(loose), Options(merge="auto"))
+  assert sum(d.merged for d in relaxed.merge.decisions) == 1
 
 
 @pytest.mark.parametrize("content", [None, "[merge]\nmin_cover = 2\n", "[oops]\n"])
 def test_bad_config_is_refused(tmp_path, content):
-    cfg = tmp_path / "c.toml"
-    if content is not None:
-        cfg.write_text(content, encoding="utf-8")
-    with pytest.raises(ConfigError):
-        load_config(cfg)
+  cfg = tmp_path / "c.toml"
+  if content is not None:
+    cfg.write_text(content, encoding="utf-8")
+  with pytest.raises(ConfigError):
+    load_config(cfg)
 
 
 def test_shipped_config_equals_no_config(tmp_path, cases, monkeypatch):
-    monkeypatch.chdir(tmp_path)  # 현재 폴더에 lineclean.toml 없음 → 코드 기본값
-    rgba = cases["pencil_texture"]
-    opts = Options(smooth=True, render=True)
-    b = run_stages(rgba, load_config(SHIPPED), opts).rgba
-    c = run_stages(rgba, load_config(), opts).rgba
-    assert np.array_equal(b, c)
+  monkeypatch.chdir(tmp_path)  # 현재 폴더에 lineclean.toml 없음 → 코드 기본값
+  rgba = cases["pencil_texture"]
+  opts = Options(smooth=True, render=True)
+  b = run_stages(rgba, load_config(SHIPPED), opts).rgba
+  c = run_stages(rgba, load_config(), opts).rgba
+  assert np.array_equal(b, c)
 
 
 @pytest.mark.parametrize("value", [-1, 51])
 def test_target_width_range(value):
-    with pytest.raises(ConfigError, match="target_width_px"):
-        config_from_dict({"render": {"target_width_px": value}})
+  with pytest.raises(ConfigError, match="target_width_px"):
+    config_from_dict({"render": {"target_width_px": value}})
 
 
 # ---- M7: 설정 쓰기·설명·슬라이더 범위 ----
 
 def test_config_to_toml_round_trip(tmp_path):
-    from dataclasses import replace as _replace
+  from dataclasses import replace as _replace
 
-    from lineclean.config import config_to_toml
+  from lineclean.config import config_to_toml
 
-    cfg = Config()
-    cfg = _replace(cfg, render=_replace(cfg.render, target_width_px=3.5, fringe_px=0.2),
-                   graph=_replace(cfg.graph, ink_threshold=20))
-    path = tmp_path / "s.toml"
-    path.write_text(config_to_toml(cfg, "머리말\n두 줄"), encoding="utf-8")
-    back = load_config(path)
-    assert _replace(back, source="") == _replace(cfg, source="")
-    assert path.read_text(encoding="utf-8").startswith("# 머리말\n# 두 줄\n")
+  cfg = Config()
+  cfg = _replace(cfg, render=_replace(cfg.render, target_width_px=3.5, fringe_px=0.2),
+                 graph=_replace(cfg.graph, ink_threshold=20))
+  path = tmp_path / "s.toml"
+  path.write_text(config_to_toml(cfg, "머리말\n두 줄"), encoding="utf-8")
+  back = load_config(path)
+  assert _replace(back, source="") == _replace(cfg, source="")
+  assert path.read_text(encoding="utf-8").startswith("# 머리말\n# 두 줄\n")
 
 
 def test_param_docs_cover_every_key():
-    from dataclasses import fields as _fields
+  from dataclasses import fields as _fields
 
-    from lineclean.config import config_sections, param_docs
+  from lineclean.config import config_sections, param_docs
 
-    docs, titles = param_docs()
-    keys = {(s, f.name) for s, p in config_sections(Config()).items() for f in _fields(p)}
-    assert set(docs) == keys
-    assert all(d.text for d in docs.values())
-    assert set(titles) == {s for s, _ in keys}
-    assert docs[("render", "target_width_px")].level == "recommended"
-    assert docs[("checks", "nongeneration_d")].level == "caution"
-    assert not any(d.text.startswith("[") for d in docs.values())
+  docs, titles = param_docs()
+  keys = {(s, f.name) for s, p in config_sections(Config()).items() for f in _fields(p)}
+  assert set(docs) == keys
+  assert all(d.text for d in docs.values())
+  assert set(titles) == {s for s, _ in keys}
+  assert docs[("render", "target_width_px")].level == "recommended"
+  assert docs[("checks", "nongeneration_d")].level == "caution"
+  assert not any(d.text.startswith("[") for d in docs.values())
 
 
 def test_param_docs_missing_template(tmp_path):
-    from lineclean.config import param_docs
+  from lineclean.config import param_docs
 
-    assert param_docs(tmp_path / "없음.toml") == ({}, {})
+  assert param_docs(tmp_path / "없음.toml") == ({}, {})
 
 
 def test_slider_specs_inside_valid_ranges():
-    from dataclasses import fields as _fields
+  from dataclasses import fields as _fields
 
-    from lineclean.config import RANGES, config_sections
-    from lineclean.gui.slider_spec import SPECS
+  from lineclean.config import RANGES, config_sections
+  from lineclean.gui.slider_spec import SPECS
 
-    cfg = Config()
-    keys = {(s, f.name) for s, p in config_sections(cfg).items() for f in _fields(p)}
-    assert set(SPECS) == keys
-    for (section, key), spec in SPECS.items():
-        default = getattr(getattr(cfg, section), key)
-        low, high = RANGES.get((section, key), (None, None))
-        if (section, key) not in RANGES:
-            assert spec.low > 0, key  # "0보다 커야 함"
-        if low is not None:
-            assert spec.low >= low, key
-        if high is not None:
-            assert spec.high <= high, key
-        assert spec.low <= default <= spec.high, key
-        # 기본값이 칸 위에 있다 (슬라이더로 정확히 돌아갈 수 있음)
-        assert spec.value_at(spec.tick_of(default), isinstance(default, int)) == default, key
-        # 모든 칸의 값이 설정 검증을 통과한다
-        for tick in (0, spec.ticks):
-            config_from_dict({section: {key: spec.value_at(tick, isinstance(default, int))}})
+  cfg = Config()
+  keys = {(s, f.name) for s, p in config_sections(cfg).items() for f in _fields(p)}
+  assert set(SPECS) == keys
+  for (section, key), spec in SPECS.items():
+    default = getattr(getattr(cfg, section), key)
+    low, high = RANGES.get((section, key), (None, None))
+    if (section, key) not in RANGES:
+      assert spec.low > 0, key  # "0보다 커야 함"
+    if low is not None:
+      assert spec.low >= low, key
+    if high is not None:
+      assert spec.high <= high, key
+    assert spec.low <= default <= spec.high, key
+    # 기본값이 칸 위에 있다 (슬라이더로 정확히 돌아갈 수 있음)
+    assert spec.value_at(spec.tick_of(default), isinstance(default, int)) == default, key
+    # 모든 칸의 값이 설정 검증을 통과한다
+    for tick in (0, spec.ticks):
+      config_from_dict({section: {key: spec.value_at(tick, isinstance(default, int))}})

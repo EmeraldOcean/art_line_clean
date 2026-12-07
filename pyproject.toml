@@ -3,14 +3,14 @@ name = "lineclean"
 version = "0.1.0"
 description = "러프 RGBA PNG를 원본 형태를 보존한 채 선화로 정리하는 로컬 도구"
 authors = [
-    { name = "EmeraldOcean", email = "rapaella929@naver.com" }
+  { name = "EmeraldOcean", email = "rapaella929@naver.com" }
 ]
 requires-python = ">=3.11"
 dependencies = [
-    "numpy>=2.4.6",
-    "pillow>=13.0.0",
-    "pywebview>=6.2.1",
-    "scikit-image>=0.26.0",
+  "numpy>=2.4.6",
+  "pillow>=13.0.0",
+  "pywebview>=6.2.1",
+  "scikit-image>=0.26.0",
 ]
 
 [project.scripts]
@@ -25,5 +25,5 @@ testpaths = ["tests"]
 
 [dependency-groups]
 dev = [
-    "pytest>=9.2.0",
+  "pytest>=9.2.0",
 ]

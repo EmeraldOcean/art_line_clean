@@ -12,22 +12,22 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class SliderSpec:
-    label: str  # 화면에 보일 짧은 이름
-    low: float
-    high: float
-    step: float
-    unit: str = ""
+  label: str  # 화면에 보일 짧은 이름
+  low: float
+  high: float
+  step: float
+  unit: str = ""
 
-    @property
-    def ticks(self) -> int:
-        return round((self.high - self.low) / self.step)
+  @property
+  def ticks(self) -> int:
+    return round((self.high - self.low) / self.step)
 
-    def value_at(self, tick: int, integer: bool):
-        v = self.low + tick * self.step
-        return int(round(v)) if integer else round(v, 6)
+  def value_at(self, tick: int, integer: bool):
+    v = self.low + tick * self.step
+    return int(round(v)) if integer else round(v, 6)
 
-    def tick_of(self, value: float) -> int:
-        return max(0, min(self.ticks, round((value - self.low) / self.step)))
+  def tick_of(self, value: float) -> int:
+    return max(0, min(self.ticks, round((value - self.low) / self.step)))
 
 
 S = SliderSpec

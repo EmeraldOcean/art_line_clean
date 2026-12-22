@@ -181,3 +181,19 @@ def test_target_width_never_draws_outside_original_ink(cases, target):
   for name in ("curve", "cross_30", "y_then_cross"):
     r = render_clean(cases[name], RenderParams(target_width_px=target))
     assert not nongeneration_violations(cases[name], r.rgba).any(), (name, target)
+
+
+@pytest.mark.parametrize("name", ["cross_30", "y_then_cross", "double_partial"])
+def test_reusing_drawn_strokes_gives_same_result(cases, name):
+  from lineclean.config import CheckParams, GraphParams
+  from lineclean.render import _render
+
+  rgba = cases[name]
+  _, _, strokes = resolved_graph(rgba)
+  args = (RenderParams(target_width_px=2.0), GraphParams(), CheckParams())
+  drawn = {}
+  _render(rgba, strokes, set(), *args, drawn)
+  keep = {strokes[0].id}  # 획 하나를 원본으로 되돌린 뒤 다시 합침
+  reused = _render(rgba, strokes, keep, *args, drawn)
+  fresh = _render(rgba, strokes, keep, *args, {})
+  assert np.array_equal(reused[0], fresh[0]) and reused[1:] == fresh[1:]

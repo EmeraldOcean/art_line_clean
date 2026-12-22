@@ -15,6 +15,9 @@ X 판정 (모두 만족):
 
 from __future__ import annotations
 
+import hashlib
+import threading
+from collections import OrderedDict
 from dataclasses import dataclass
 
 import numpy as np
@@ -78,17 +81,20 @@ def _straight(u: np.ndarray, v: np.ndarray) -> float:
 
 
 def _judge_bridge(
-    graph: StrokeGraph, bridge: Edge, jp: JunctionParams, continuation_deg: float
+    graph: StrokeGraph, bridge: Edge, jp: JunctionParams, continuation_deg: float,
+    kinds: dict[int, str], incident: dict[int, list[Edge]],
 ) -> tuple[list[tuple[int, int]], float] | None:
-  """다리가 X 교차의 일부면 (다리 너머 짝 [(n1쪽 엣지, n2쪽 엣지)], 교차각) 아니면 None."""
+  """다리가 X 교차의 일부면 (다리 너머 짝 [(n1쪽 엣지, n2쪽 엣지)], 교차각) 아니면 None.
+
+  kinds: 노드 id → 종류, incident: 노드 id → 그 노드에 닿은 엣지 (resolve_crossings가 한 번만 만든다).
+  """
   if len(bridge.nodes) != 2 or bridge.nodes[0] == bridge.nodes[1]:
     return None
   n1, n2 = bridge.nodes
-  kinds = {n.id: n.kind for n in graph.nodes}
   if kinds[n1] != JUNCTION or kinds[n2] != JUNCTION or graph.degree[n1] != 3 or graph.degree[n2] != 3:
     return None
   outer = {
-      n: [e for e in graph.edges if e.id != bridge.id and n in e.nodes and len(set(e.nodes)) == 2]
+      n: [e for e in incident[n] if e.id != bridge.id and len(set(e.nodes)) == 2]
       for n in (n1, n2)
   }
   if any(len(v) != 2 for v in outer.values()):
@@ -144,10 +150,15 @@ def resolve_crossings(
   """
   jp = jp or JunctionParams()
   continuation_deg = GraphParams().continuation_deg if continuation_deg is None else continuation_deg
+  kinds = {n.id: n.kind for n in graph.nodes}
+  incident: dict[int, list[Edge]] = {n.id: [] for n in graph.nodes}
+  for e in graph.edges:
+    for nid in set(e.nodes):
+      incident[nid].append(e)
   used: set[int] = set()
   merges = []  # (다리, 짝, 교차각)
   for e in sorted(graph.edges, key=lambda e: e.length):
-    judged = _judge_bridge(graph, e, jp, continuation_deg)
+    judged = _judge_bridge(graph, e, jp, continuation_deg, kinds, incident)
     if judged is None or set(e.nodes) & used:
       continue
     used |= set(e.nodes)
@@ -214,11 +225,38 @@ def _classify(graph: StrokeGraph, node: Node) -> str:
   return {3: TY, 4: X}.get(graph.degree[node.id], OTHER)
 
 
+ResolvedGraph = tuple[StrokeGraph, list[Crossing], list[Stroke]]
+
+# 최근에 분석한 그림의 결과. 병합·평활·다시 그리기·검사가 같은 그림을 저마다 분석하던 것을 한 번으로 줄인다.
+# 그림 하나를 처리하면 4~5장(원본, 단계별 결과)을 분석하므로, 값을 바꿔 다시 계산할 때 앞 단계 것이 남을 만큼 둔다.
+RESOLVED_CACHE_SIZE = 8
+_resolved_cache: OrderedDict[tuple, ResolvedGraph] = OrderedDict()
+_resolved_lock = threading.Lock()  # GUI는 보기 전환과 계산을 다른 스레드에서 부른다
+
+
 def resolved_graph(
     rgba: np.ndarray, gp: GraphParams | None = None, jp: JunctionParams | None = None
-) -> tuple[StrokeGraph, list[Crossing], list[Stroke]]:
-  """D-8 그래프 → 잔가지 가지치기 → 교차 정리 → 획 엮기."""
-  gp = gp or GraphParams()
+) -> ResolvedGraph:
+  """D-8 그래프 → 잔가지 가지치기 → 교차 정리 → 획 엮기.
+
+  그림 내용과 파라미터가 같으면 지난 결과를 그대로 돌려준다. 여러 곳이 함께 쓰므로 결과를 고치면 안 된다.
+  """
+  gp, jp = gp or GraphParams(), jp or JunctionParams()
+  digest = hashlib.sha1(np.ascontiguousarray(rgba)).digest()
+  key = (digest, rgba.shape, gp, jp)
+  with _resolved_lock:
+    if key in _resolved_cache:
+      _resolved_cache.move_to_end(key)
+      return _resolved_cache[key]
+  result = _resolve_graph(rgba, gp, jp)
+  with _resolved_lock:
+    _resolved_cache[key] = result
+    while len(_resolved_cache) > RESOLVED_CACHE_SIZE:
+      _resolved_cache.popitem(last=False)
+  return result
+
+
+def _resolve_graph(rgba: np.ndarray, gp: GraphParams, jp: JunctionParams) -> ResolvedGraph:
   graph, dist = extract_graph(rgba, ink(rgba, gp))
   graph = prune_spurs(graph, dist, rgba[..., 3], gp.prune_factor)
   graph, crossings = resolve_crossings(graph, jp, gp.continuation_deg)

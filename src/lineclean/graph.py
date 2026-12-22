@@ -84,6 +84,12 @@ _RING_RUNS = np.array(
 )
 
 
+# 이웃 비트값(0~255) → 실제로 있는 이웃의 오프셋 목록 (NEIGHBORS 순서)
+_OFFSETS_BY_CODE = [
+    [(dy, dx) for dy, dx in NEIGHBORS if code & int(_RING_WEIGHTS[dy + 1, dx + 1])] for code in range(256)
+]
+
+
 def _neighbor_codes(skel: np.ndarray) -> np.ndarray:
   return ndimage.correlate(skel.astype(np.int32), _RING_WEIGHTS, mode="constant") * skel
 
@@ -112,7 +118,7 @@ def graph_from_skeleton(skel: np.ndarray, dist: np.ndarray, alpha: np.ndarray) -
   노드가 없는 닫힌 고리는 nodes=()인 엣지가 된다.
   """
   skel = skel.astype(bool)
-  h, w = skel.shape
+  w = skel.shape[1]
   codes = _neighbor_codes(skel)
   count, runs = _RING_POPCOUNT[codes], _RING_RUNS[codes]
 
@@ -133,11 +139,12 @@ def graph_from_skeleton(skel: np.ndarray, dist: np.ndarray, alpha: np.ndarray) -
   for yx in np.argwhere(skel & (runs <= 1) & (count <= 2)):
     add_node(yx[None], ENDPOINT)
 
-  def neighbors(y: int, x: int):
-    for dy, dx in NEIGHBORS:
-      ny, nx = y + dy, x + dx
-      if 0 <= ny < h and 0 <= nx < w and skel[ny, nx]:
-        yield ny, nx
+  # 스켈레톤 픽셀마다 여러 번 부르므로, 이웃 8칸을 다시 보지 않고 위에서 구한 비트값으로 찾는다.
+  # bytes는 numpy 배열보다 한 칸씩 읽는 것이 빠르다.
+  code_at = codes.astype(np.uint8).tobytes()
+
+  def neighbors(y: int, x: int) -> list[tuple[int, int]]:
+    return [(y + dy, x + dx) for dy, dx in _OFFSETS_BY_CODE[code_at[y * w + x]]]
 
   visited = np.zeros_like(skel)
   edges: list[Edge] = []
@@ -175,7 +182,7 @@ def graph_from_skeleton(skel: np.ndarray, dist: np.ndarray, alpha: np.ndarray) -
       prev, cur = cur, next_free
 
   for node in list(nodes):
-    for p in map(tuple, node.pixels):
+    for p in map(tuple, node.pixels.tolist()):
       for q in neighbors(*p):
         nid = node_of[q]
         if nid == node.id:
@@ -191,7 +198,7 @@ def graph_from_skeleton(skel: np.ndarray, dist: np.ndarray, alpha: np.ndarray) -
           trace(node.id, [p, q])
 
   # 남은 픽셀은 노드가 없는 닫힌 고리다.
-  for start in map(tuple, np.argwhere(skel & ~visited & (node_of < 0))):
+  for start in map(tuple, np.argwhere(skel & ~visited & (node_of < 0)).tolist()):
     if visited[start]:
       continue
     visited[start] = True

@@ -240,7 +240,7 @@ class GuiApi:
     with self._lock:
       if request_id != self._result_id or self._stale(request_id) or self._result is None:
         return {"stale": True}
-      checks = run_checks(self._result, self._result_cfg, self._cache)
+      checks = run_checks(self._result, self._result_cfg)
       with self._state_lock:
         self._checks_result, self._checks_id = checks, request_id
     return {"id": request_id, "checks": [

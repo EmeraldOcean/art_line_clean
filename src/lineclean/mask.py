@@ -27,9 +27,9 @@ def ink_mask(
   - hysteresis: α ≥ high인 픽셀과, 거기에 이어진 α ≥ low 픽셀
   blur_sigma > 0이면 판정 전에 알파를 가우시안 블러한다 (연필 질감 완화).
   """
-  alpha = rgba[..., 3].astype(np.float64)
+  alpha = rgba[..., 3]
   if blur_sigma > 0:
-    alpha = ndimage.gaussian_filter(alpha, blur_sigma)
+    alpha = ndimage.gaussian_filter(alpha.astype(np.float64), blur_sigma)
   if method == "threshold":
     if relative > 0:
       local_max = ndimage.maximum_filter(alpha, size=window_px)

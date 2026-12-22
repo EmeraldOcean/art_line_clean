@@ -28,11 +28,11 @@ from skimage.morphology import disk, skeletonize
 
 from lineclean.compare import dilate
 from lineclean.config import CheckParams, GraphParams, JunctionParams
-from lineclean.graph import StrokeGraph, extract_graph, graph_from_skeleton, graph_stats, prune_spurs
-from lineclean.junction import resolve_crossings
+from lineclean.graph import StrokeGraph, graph_from_skeleton, graph_stats, prune_spurs
+from lineclean.junction import resolved_graph
 from lineclean.mask import ink as ink_of
 from lineclean.render import stroke_coverage
-from lineclean.strokes import Stroke, build_strokes
+from lineclean.strokes import Stroke
 
 
 LEFTOVER_SPECK_MIN_PX = 6  # 병합 뒤 지운 가닥 끝에 남은 조각으로 보고 지울 크기 상한 (최소)
@@ -156,25 +156,30 @@ def _support(graph: StrokeGraph, strokes: list[Stroke], s: _Samples, p: MergePar
   tree = cKDTree(s.pts)
   cos_max = np.cos(np.radians(p.max_angle_deg))
   node_pos = {n.id: np.array(n.yx) for n in graph.nodes}
-  for k, nbrs in enumerate(tree.query_ball_point(s.pts, r=p.max_center_dist_widths * s.width)):
-    i = int(s.stroke[k])
-    for c in nbrs:
-      j = int(s.stroke[c])
-      if j == i:
-        continue
-      d = float(np.hypot(*(s.pts[k] - s.pts[c])))
-      if d > p.max_center_dist_widths * (s.width[k] + s.width[c]) / 2:
-        continue
-      if (k, j) in support and support[(k, j)][0] <= d:
-        continue
-      cos = abs(float(s.tangent[k] @ s.tangent[c]))
-      if cos < cos_max:
-        continue
-      # 두 획이 같은 노드에서 만나면 그 노드 바로 옆은 당연히 가깝다
-      if any(np.hypot(*(s.pts[k] - node_pos[nid])) <= p.near_node_widths * s.width[k]
-             for nid in strokes[i].nodes & strokes[j].nodes):
-        continue
-      support[(k, j)] = (d, float(np.degrees(np.arccos(min(cos, 1.0)))))
+  # 가까운 점 쌍 (k, c)를 한꺼번에 만들어 거리·방향 조건으로 거른다
+  balls = tree.query_ball_point(s.pts, r=p.max_center_dist_widths * s.width)
+  ks = np.repeat(np.arange(len(balls)), [len(b) for b in balls])
+  cs = np.concatenate(balls).astype(np.int64)
+  other = s.stroke[ks] != s.stroke[cs]
+  ks, cs = ks[other], cs[other]
+  d = np.hypot(*(s.pts[ks] - s.pts[cs]).T)
+  cos = np.abs(np.einsum("ij,ij->i", s.tangent[ks], s.tangent[cs]))
+  ok = (d <= p.max_center_dist_widths * (s.width[ks] + s.width[cs]) / 2) & (cos >= cos_max)
+  ks, cs, d, cos = ks[ok], cs[ok], d[ok], cos[ok]
+  # 점 k와 상대 획 j마다 가장 가까운 점 하나만 남긴다 (거리가 같으면 먼저 찾은 것)
+  js = s.stroke[cs]
+  order = np.lexsort((d, js, ks))
+  is_first = np.ones(len(order), dtype=bool)
+  is_first[1:] = (np.diff(ks[order]) != 0) | (np.diff(js[order]) != 0)
+  shared: dict[tuple[int, int], list[np.ndarray]] = {}  # 획 쌍 → 함께 지나는 노드 위치
+  for q in order[is_first]:
+    k, i, j = int(ks[q]), int(s.stroke[ks[q]]), int(js[q])
+    if (i, j) not in shared:
+      shared[(i, j)] = [node_pos[nid] for nid in strokes[i].nodes & strokes[j].nodes]
+    # 두 획이 같은 노드에서 만나면 그 노드 바로 옆은 당연히 가깝다
+    if any(np.hypot(*(s.pts[k] - pos)) <= p.near_node_widths * s.width[k] for pos in shared[(i, j)]):
+      continue
+    support[(k, j)] = (float(d[q]), float(np.degrees(np.arccos(min(cos[q], 1.0)))))
   return support
 
 
@@ -405,11 +410,8 @@ def merge_overdraws(
   checks = checks or CheckParams()
   alpha = rgba[..., 3]
   ink = ink_of(rgba, gp)
-  graph, dist = extract_graph(rgba, ink)
-  graph = prune_spurs(graph, dist, alpha, gp.prune_factor)
-  # 얕은 X 교차를 교차점 하나로 합쳐, 획이 교차를 곧게 지나도록 엮는다 (M3)
-  graph, crossings = resolve_crossings(graph, jp, gp.continuation_deg)
-  strokes = build_strokes(graph, gp.continuation_deg, forced_pairs={c.node: c.pairs for c in crossings})
+  # 얕은 X 교차를 교차점 하나로 합쳐, 획이 교차를 곧게 지나도록 엮은 그래프 (M3)
+  graph, _, strokes = resolved_graph(rgba, gp, jp)
 
   # 소유권은 잉크로 판정되지 않은 옅은 번짐(α > 0)까지 준다. 지울 때 번짐이 남아 조각이 되지 않게 (D-19)
   painted = alpha > 0

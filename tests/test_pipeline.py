@@ -102,7 +102,7 @@ def test_cache_tracks_selection_and_image(cases, counted):
 def test_checks_pass_on_synthetic(cases):
   cfg = Config()
   out = run_stages(cases["overdraw2_gap3"], cfg, Options(merge="auto", smooth=True, render=True))
-  checks = run_checks(out, cfg, StageCache())
+  checks = run_checks(out, cfg)
   assert [c.name for c in checks] == ["nongeneration", "connectivity", "topology", "smooth_topology"]
   assert all(c.ok for c in checks), [c.message for c in checks]
 

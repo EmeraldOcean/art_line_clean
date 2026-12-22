@@ -39,6 +39,10 @@ async function connect() {
     });
     return;
   }
+  if (document.documentElement.dataset.mode === "web") {  // 웹 버전: web/bridge.js가 넣어 준다 (D-22)
+    API = window.linecleanWeb.api;
+    return;
+  }
   if (!(window.pywebview && window.pywebview.api && window.pywebview.api.schema)) {
     await new Promise((resolve) => window.addEventListener("pywebviewready", resolve, { once: true }));
   }
@@ -445,8 +449,8 @@ async function save() {
 
 function setupDrop() {
   // 끌어다 놓기는 원본 칸에서만 받는다. 결과 칸은 금지 표시만 보이고 아무것도 열지 않는다.
-  // 창 모드에서는 Python이 원본 칸의 drop을 받는다 (실제 파일 경로가 필요). 브라우저 모드만 여기서 연다.
-  const browser = document.documentElement.dataset.mode === "browser";
+  // 창 모드에서는 Python이 원본 칸의 drop을 받는다 (실제 파일 경로가 필요). 브라우저·웹 모드만 여기서 연다.
+  const browser = ["browser", "web"].includes(document.documentElement.dataset.mode);
   const vp = $("#left-vp");
   vp.addEventListener("dragenter", (e) => { e.preventDefault(); vp.classList.add("over"); });
   vp.addEventListener("dragover", (e) => { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; vp.classList.add("over"); });

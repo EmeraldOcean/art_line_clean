@@ -1,0 +1,13 @@
+/* 웹 버전의 로딩 화면 (M8). 색은 GUI의 style.css 변수를 그대로 쓴다. */
+.boot { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: var(--bg); }
+.boot[hidden] { display: none; }
+.boot-card { width: min(380px, calc(100vw - 48px)); display: grid; gap: 14px; padding: 28px; border-radius: var(--radius-l); background: var(--surface); }
+.boot-title { font-size: 18px; font-weight: 600; }
+.boot-text { white-space: pre-line; overflow-wrap: anywhere; }
+.boot .btn { justify-content: center; }
+.boot-note { color: var(--text-2); font-size: 13px; line-height: 1.5; }
+.boot-bar { height: 4px; border-radius: 2px; background: var(--fill); overflow: hidden; }
+.boot-bar i { display: block; width: 40%; height: 100%; border-radius: 2px; background: var(--primary); animation: boot-slide 1.4s ease-in-out infinite; }
+.boot.failed .boot-bar { display: none; }
+@keyframes boot-slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+@media (prefers-reduced-motion: reduce) { .boot-bar i { width: 100%; animation: none; opacity: 0.4; } }

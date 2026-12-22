@@ -294,3 +294,16 @@ def test_settings_header_names_stages_and_gui_command(image, tmp_path):
   assert "단계: 덧그림 병합 고르기 1 · 떨림 완화 끔 · 다시 그리기 켬" in head
   assert "python -m lineclean.gui" in head and "--config" in head
   assert "CLI" not in head
+
+
+def test_web_settings_header_has_names_only(image, tmp_path):
+  """웹 버전은 가상 파일 경로 대신 파일 이름만 적는다 (D-22)."""
+  api = GuiApi(Config(), web=True)
+  api.open_path(image)
+  process(api, 1)
+  api.checks(1)
+  r = api.save(False, True, str(tmp_path / "out" / "r.png"))
+  text = open(r["files"][1], encoding="utf-8").read()
+  assert f"원본: {image.name}\n" in text and "결과: r.png\n" in text
+  assert f"lineclean.gui {image.name} --config r_settings.toml" in text
+  assert str(tmp_path) not in text

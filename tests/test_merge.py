@@ -146,3 +146,32 @@ def test_every_decision_has_reason(results):
     for row in decisions_table(r):
       assert row["reason"], name
       assert row["merged"] == (row["reason"] == "병합"), name
+
+
+def test_support_keeps_nearest_parallel_point_per_stroke_pair(cases):
+  """한꺼번에 거르는 계산이, 점마다 하나씩 살펴보는 정의와 같은 결과를 낸다."""
+  from lineclean.junction import resolved_graph
+  from lineclean.merge import MergeParams, _orientation, _sample_strokes, _support
+
+  p = MergeParams()
+  total = 0
+  for name, rgba in cases.items():
+    graph, _, strokes = resolved_graph(rgba)
+    s = _sample_strokes(strokes, _orientation(rgba[..., 3], p.orientation_sigma))
+    node_pos = {n.id: np.array(n.yx) for n in graph.nodes}
+    expected = {}
+    for k in range(len(s.pts)):
+      i = int(s.stroke[k])
+      d = np.hypot(*(s.pts - s.pts[k]).T)
+      cos = np.abs(s.tangent @ s.tangent[k])
+      near = (s.stroke != i) & (d <= p.max_center_dist_widths * (s.width + s.width[k]) / 2)
+      near &= (cos >= np.cos(np.radians(p.max_angle_deg))) & (d <= p.max_center_dist_widths * s.width[k])
+      for j in np.unique(s.stroke[near]).tolist():
+        shared = strokes[i].nodes & strokes[j].nodes
+        if not any(np.hypot(*(s.pts[k] - node_pos[n])) <= p.near_node_widths * s.width[k] for n in shared):
+          expected[(k, j)] = d[near & (s.stroke == j)].min()
+    got = _support(graph, strokes, s, p)
+    assert got.keys() == expected.keys(), name
+    assert all(got[key][0] == pytest.approx(expected[key]) for key in expected), name
+    total += len(expected)
+  assert total > 0

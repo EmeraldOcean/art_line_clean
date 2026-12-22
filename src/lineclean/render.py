@@ -177,7 +177,8 @@ def render_clean(
   checks = checks or CheckParams()
   _, _, strokes = resolved_graph(rgba, gp, jp)
   keep_original: set[int] = set()
-  result, clipped, specks, width_before, scale = _render(rgba, strokes, keep_original, p, gp, checks)
+  drawn: dict[tuple[int, float], DrawnStroke | None] = {}  # 되돌린 뒤 다시 합칠 때 이미 그린 획을 다시 쓴다
+  result, clipped, specks, width_before, scale = _render(rgba, strokes, keep_original, p, gp, checks, drawn)
   min_piece = speck_px(width_before)
   for _ in range(MAX_REVERT_ROUNDS):
     changed = connectivity_changes(rgba, result, gp, min_piece)
@@ -189,17 +190,57 @@ def render_clean(
     if not hit:
       break
     keep_original |= hit
-    result, clipped, specks, width_before, scale = _render(rgba, strokes, keep_original, p, gp, checks)
+    result, clipped, specks, width_before, scale = _render(rgba, strokes, keep_original, p, gp, checks, drawn)
 
   alpha = rgba[..., 3].astype(np.float64)
   mass = float(result[..., 3].astype(np.float64).sum()) / max(float(alpha.sum()), 1.0)
   return RenderResult(result, len(strokes), mass, clipped, specks, len(keep_original), width_before, scale)
 
 
+@dataclass
+class DrawnStroke:
+  ys: np.ndarray  # 획이 덮는 픽셀 (그림 전체 좌표)
+  xs: np.ndarray
+  value: np.ndarray  # 픽셀별 알파
+  rgb: np.ndarray  # 획의 색
+
+
+def _draw_stroke(rgba: np.ndarray, stroke, geometry: tuple[np.ndarray, np.ndarray, float, float],
+                 owner: np.ndarray, scale: float) -> DrawnStroke | None:
+  """획 하나를 매끈하게 다시 그린다. 덮는 픽셀이 없으면 None. geometry는 _measure_geometry의 결과."""
+  alpha = rgba[..., 3]
+  h, w = alpha.shape
+  center, width, sigma, step = geometry
+  drawn_width = np.maximum(width * scale, MIN_DRAWN_WIDTH_PX)
+  arc = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(center, axis=0).T))])
+  frac = arc / arc[-1] if arc[-1] > 0 else np.linspace(0, 1, len(arc))
+
+  def width_fn(t: np.ndarray) -> np.ndarray:
+    return np.interp(t, frac, drawn_width)
+
+  r = int(np.ceil(max(width.max(), drawn_width.max()) / 2)) + 2
+  y0, y1 = max(int(center[:, 0].min()) - r, 0), min(int(center[:, 0].max()) + r + 1, h)
+  x0, x1 = max(int(center[:, 1].min()) - r, 0), min(int(center[:, 1].max()) + r + 1, w)
+  # 픽셀 인덱스 i의 중심은 붓 좌표로 i + 0.5다
+  cov = stroke_coverage([(center[:, ::-1] + 0.5, width_fn)], (x0, y0, x1, y1)) / 255.0
+  darkness = _darkness(center, width, alpha, cov, (x0, y0, x1, y1), sigma, step,
+                       float(np.median(stroke.alpha)), owner[y0:y1, x0:x1] == stroke.id, boost=1.0 / scale)
+  ys, xs = np.nonzero(cov > 0)
+  if not len(ys):
+    return None
+  _, idx = cKDTree(center).query(np.stack([ys + y0, xs + x0], axis=1))
+  rgb = np.median(rgba[stroke.path[:, 0], stroke.path[:, 1], :3], axis=0)
+  return DrawnStroke(ys + y0, xs + x0, cov[ys, xs] * darkness[idx], rgb)
+
+
 def _render(
-    rgba: np.ndarray, strokes, keep_original: set[int], p: RenderParams, gp: GraphParams, checks: CheckParams
+    rgba: np.ndarray, strokes, keep_original: set[int], p: RenderParams, gp: GraphParams, checks: CheckParams,
+    drawn: dict[tuple[int, float], DrawnStroke | None],
 ) -> tuple[np.ndarray, int, int, float, float]:
-  """(다시 그린 RGBA, 비생성으로 잘라 낸 픽셀 수, 원본 그대로 둔 잉크 덩어리 수, 측정 굵기, 굵기 배율)."""
+  """(다시 그린 RGBA, 비생성으로 잘라 낸 픽셀 수, 원본 그대로 둔 잉크 덩어리 수, 측정 굵기, 굵기 배율).
+
+  drawn: (획 id, 굵기 배율) → 그린 결과. 있으면 다시 쓰고 없으면 채운다.
+  """
   alpha = rgba[..., 3]
   h, w = alpha.shape
   out_a = np.zeros((h, w))
@@ -234,30 +275,15 @@ def _render(
   for s in strokes:
     if s.id not in measured:
       continue
-    center, width, sigma, step = measured[s.id]
-    drawn = np.maximum(width * scale, MIN_DRAWN_WIDTH_PX)
-    arc = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(center, axis=0).T))])
-    frac = arc / arc[-1] if arc[-1] > 0 else np.linspace(0, 1, len(arc))
-
-    def width_fn(t: np.ndarray, frac=frac, drawn=drawn) -> np.ndarray:
-      return np.interp(t, frac, drawn)
-
-    r = int(np.ceil(max(width.max(), drawn.max()) / 2)) + 2
-    y0, y1 = max(int(center[:, 0].min()) - r, 0), min(int(center[:, 0].max()) + r + 1, h)
-    x0, x1 = max(int(center[:, 1].min()) - r, 0), min(int(center[:, 1].max()) + r + 1, w)
-    # 픽셀 인덱스 i의 중심은 붓 좌표로 i + 0.5다
-    cov = stroke_coverage([(center[:, ::-1] + 0.5, width_fn)], (x0, y0, x1, y1)) / 255.0
-    darkness = _darkness(center, width, alpha, cov, (x0, y0, x1, y1), sigma, step,
-                         float(np.median(s.alpha)), owner[y0:y1, x0:x1] == s.id, boost=1.0 / scale)
-    ys, xs = np.nonzero(cov > 0)
-    if not len(ys):
+    key = (s.id, scale)
+    if key not in drawn:
+      drawn[key] = _draw_stroke(rgba, s, measured[s.id], owner, scale)
+    d = drawn[key]
+    if d is None:
       continue
-    _, idx = cKDTree(center).query(np.stack([ys + y0, xs + x0], axis=1))
-    value = cov[ys, xs] * darkness[idx]
-    gy, gx = ys + y0, xs + x0
-    better = value > out_a[gy, gx]  # 겹치는 곳은 최댓값 (겹쳐도 더 진해지지 않게)
-    out_a[gy[better], gx[better]] = value[better]
-    out_rgb[gy[better], gx[better]] = np.median(rgba[s.path[:, 0], s.path[:, 1], :3], axis=0)
+    better = d.value > out_a[d.ys, d.xs]  # 겹치는 곳은 최댓값 (겹쳐도 더 진해지지 않게)
+    out_a[d.ys[better], d.xs[better]] = d.value[better]
+    out_rgb[d.ys[better], d.xs[better]] = d.rgb
 
   # 획이 하나도 지나지 않는 잉크 덩어리(작은 점 등)는 원본 그대로 둔다 (원칙 3)
   labels, n = ndimage.label(ink(rgba, gp), structure=np.ones((3, 3)))

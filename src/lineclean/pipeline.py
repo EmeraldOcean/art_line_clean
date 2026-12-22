@@ -137,7 +137,7 @@ class Check:
   details: list[str] = field(default_factory=list)
 
 
-def run_checks(stages: StageResult, cfg: Config, cache: StageCache | None = None) -> list[Check]:
+def run_checks(stages: StageResult, cfg: Config) -> list[Check]:
   """처리 결과 검사. GUI는 결과를 표시하고, 비생성 위반이면 저장을 막는다."""
   gp, jp, checks = cfg.graph, cfg.junction, cfg.checks
   original, result = stages.original, stages.rgba
@@ -157,7 +157,7 @@ def run_checks(stages: StageResult, cfg: Config, cache: StageCache | None = None
       out.append(Check("connectivity", True, "다시 그리기 연결 검사: 변화 없음 (선이 새로 붙거나 끊기지 않음)"))
 
   # 위상 검사: 처리로 바뀐 픽셀 근처(의도한 변화)를 빼고 X/T/Y·끝점이 그대로인지 본다 (D-11)
-  before = _cached_topology("original", original, cfg, cache)
+  before = topology(original, gp, jp)
   after = before if np.array_equal(original, result) else topology(result, gp, jp)
   changed = dilate(np.any(original != result, axis=-1), checks.topology_ignore_px)
   problems = compare_topology(before, after, ignore=changed)
@@ -170,7 +170,7 @@ def run_checks(stages: StageResult, cfg: Config, cache: StageCache | None = None
 
   # 평활은 노드를 고정하므로 평활 전후 위상이 영역 제외 없이 완전히 같아야 한다 (D-12)
   if stages.smooth is not None:
-    strict = compare_topology(_cached_topology("smooth_input", stages.smooth_input, cfg, cache),
+    strict = compare_topology(topology(stages.smooth_input, gp, jp),
                               topology(stages.smooth.rgba, gp, jp))
     if strict:
       out.append(Check("smooth_topology", False, f"평활 위상 검사: {len(strict)}곳 바뀜",
@@ -178,15 +178,3 @@ def run_checks(stages: StageResult, cfg: Config, cache: StageCache | None = None
     else:
       out.append(Check("smooth_topology", True, "평활 위상 검사: 변화 없음"))
   return out
-
-
-def _cached_topology(slot: str, rgba: np.ndarray, cfg: Config, cache: StageCache | None):
-  if cache is None:
-    return topology(rgba, cfg.graph, cfg.junction)
-  key = (image_digest(rgba), cfg.graph, cfg.junction)
-  stage = f"topology:{slot}"
-  hit = cache.get(stage, key)
-  if hit is None:
-    hit = topology(rgba, cfg.graph, cfg.junction)
-    cache.put(stage, key, hit)
-  return hit

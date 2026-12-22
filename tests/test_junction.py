@@ -1,8 +1,9 @@
 import numpy as np
 import pytest
 
+from lineclean.config import GraphParams, JunctionParams
 from lineclean.graph import extract_graph, graph_stats, prune_spurs
-from lineclean.junction import X, TY, compare_topology, resolve_crossings, topology
+from lineclean.junction import X, TY, compare_topology, resolve_crossings, resolved_graph, topology
 from lineclean.mask import ink
 from lineclean.strokes import build_strokes
 from lineclean.synthetic import generate_all
@@ -85,3 +86,55 @@ def test_compare_ignores_masked_area(cases):
   ignore[40:120, 40:120] = True
   messages = compare_topology(topology(rgba), topology(cut), ignore=ignore)
   assert not any(m.startswith(X) for m in messages)
+
+
+# ---- 분석 결과 다시 쓰기 -----------------------------------------------------
+
+@pytest.fixture
+def counted_analysis(monkeypatch):
+  """캐시를 비우고, 그래프를 실제로 분석한 횟수를 센다."""
+  import lineclean.junction as junction
+
+  calls = []
+  original = junction._resolve_graph
+  monkeypatch.setattr(junction, "_resolved_cache", type(junction._resolved_cache)())
+  monkeypatch.setattr(junction, "_resolve_graph", lambda *a: calls.append(1) or original(*a))
+  return calls
+
+
+def test_same_image_is_analysed_once(cases, counted_analysis):
+  rgba = cases["cross_x"]
+  first = resolved_graph(rgba)
+  assert resolved_graph(rgba.copy()) is first  # 배열 객체가 달라도 내용이 같으면 다시 분석하지 않음
+  assert len(counted_analysis) == 1
+
+
+def test_changed_pixels_or_params_are_analysed_again(cases, counted_analysis):
+  rgba = cases["cross_x"].copy()
+  resolved_graph(rgba)
+  resolved_graph(rgba, GraphParams(prune_factor=3.0))
+  resolved_graph(rgba, None, JunctionParams(max_bridge_widths=1.0))
+  assert len(counted_analysis) == 3
+  rgba[:, : rgba.shape[1] // 2, 3] = 0  # 같은 배열을 제자리에서 고쳐도 옛 결과를 쓰지 않음
+  assert topology(rgba).counts() != topology(cases["cross_x"]).counts()
+
+
+def test_analysis_cache_is_bounded(cases, counted_analysis):
+  import lineclean.junction as junction
+
+  names = list(cases)[: junction.RESOLVED_CACHE_SIZE + 2]
+  for name in names:
+    resolved_graph(cases[name])
+  assert len(junction._resolved_cache) == junction.RESOLVED_CACHE_SIZE
+  resolved_graph(cases[names[-1]])
+  assert len(counted_analysis) == len(names)
+
+
+def test_one_run_analyses_each_image_once(cases, counted_analysis):
+  from lineclean.config import Config
+  from lineclean.pipeline import Options, run_checks, run_stages
+
+  out = run_stages(cases["overdraw2_gap3"], Config(), Options(merge="auto", smooth=True, render=True))
+  run_checks(out, Config())
+  images = {i.tobytes() for i in (out.original, out.merge.rgba, out.smooth.rgba, out.render.rgba)}
+  assert len(counted_analysis) == len(images)

@@ -61,8 +61,12 @@ def _faint(rgba: np.ndarray, factor: float = 0.3) -> np.ndarray:
 
 
 class GuiApi:
-  def __init__(self, config: Config | None = None, save_dialog=None, open_dialog=None):
-    """save_dialog(default_path) -> 경로 또는 None, open_dialog() -> 경로 또는 None (pywebview 창이 넣어 줌)."""
+  def __init__(self, config: Config | None = None, save_dialog=None, open_dialog=None, web: bool = False):
+    """save_dialog(default_path) -> 경로 또는 None, open_dialog() -> 경로 또는 None (pywebview 창이 넣어 줌).
+
+    web: 웹 버전(Pyodide, D-22). 저장 설정 머리말에 가상 파일 경로 대신 파일 이름만 적는다.
+    """
+    self._web = web
     self._start = config or Config()
     self._save_dialog = save_dialog
     self._open_dialog = open_dialog
@@ -325,7 +329,7 @@ class GuiApi:
     plan = plan_export(Path(path), bool(sheet), bool(settings))
     try:
       written = export_result(self._result, self._checks_result, self._result_cfg, self._result_opts,
-                              self._input_path, self._input_hash, plan)
+                              self._input_path, self._input_hash, plan, names_only=self._web)
     except ExportError as e:
       return {"error": str(e)}
     return {"ok": True, "files": [str(p) for p in written], "folder": str(written[0].parent)}

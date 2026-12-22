@@ -14,6 +14,14 @@
 ## 상태
 개발 중 — 진행 상황은 [docs/ROADMAP.md](docs/ROADMAP.md) 참고.
 
+## 웹 버전
+설치하지 않고 PC 브라우저에서 쓴다: <https://emeraldocean.github.io/art_line_clean/> (배포 후 열린다)
+
+- 화면과 계산 코드는 데스크톱과 같다. 그림은 브라우저 안에서만 처리하고 어디에도 올리지 않는다.
+- 처음 열 때 약 34MB를 내려받는다. 계산은 데스크톱보다 약 2배 걸린다.
+- 저장하면 브라우저의 다운로드 폴더에 받아진다. 파일이 여러 개라 브라우저가 "여러 파일 다운로드"를 허용할지 물을 수 있다.
+- 시작 설정(`lineclean.toml`)은 읽지 않는다. 그림이 크면(2000×2000 초과) 메모리가 모자랄 수 있다. 휴대폰은 지원하지 않는다.
+
 ## 설치 (PowerShell)
 ```powershell
 uv sync
@@ -93,9 +101,15 @@ uv run python -m lineclean.gui .\samples\input\rough.png --config .\output\rough
 uv run pytest                                             # 테스트
 uv run python -m lineclean.synthetic .\samples\synthetic  # 합성 테스트 이미지 생성 (기존 파일은 건너뜀)
 uv run python experiments\m1_extract.py                   # M1 선 그래프 추출 실험 → output\m1\
+uv run python web\build_site.py                           # 웹 버전 조립 → output\site\
+uv run python -m http.server -d output\site 8000          # 조립한 웹 버전 열어 보기 (http://localhost:8000)
 ```
 
+웹 버전은 main에 합쳐지면 GitHub Actions(`.github/workflows/web.yml`)가 테스트를 통과한 뒤 GitHub Pages에 배포한다.
+처음 한 번은 저장소 Settings → Pages에서 Source를 "GitHub Actions"로 골라야 한다.
+
 ## 폴더
+- `web/` 웹 버전 (계산 Worker, 화면 연결, 로딩 화면, 사이트 조립)
 - `src/lineclean/` 코드 (`gui/`는 GUI, 시작 파일은 `gui/__main__.py`) · `tests/` 테스트 · `samples/input/` 원본(읽기 전용)
 - `samples/synthetic/` 합성 테스트 이미지 · `output/` 결과물(git 제외)
 

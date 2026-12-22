@@ -29,6 +29,16 @@
 | render.py | 획 렌더링 (원형 브러시, 합성 이미지·M2 병합선 공유), M5 깔끔한 선화 다시 그리기 | M2, M5 |
 | pipeline.py | 단계 실행(병합→평활→다시 그리기)·단계별 캐시·무결성 검사 (GUI가 사용) | M7 |
 | gui/ | GUI (유일한 진입점 `gui/__main__.py`, D-21): api(화면이 부르는 Python 쪽), app(pywebview 창), devserver(--browser), static/(HTML·CSS·JS), slider_spec·export | M7 |
+| web/ (저장소 루트) | 웹 버전: worker(Pyodide에서 GuiApi 실행), bridge(요청 순서·파일 열기·다운로드·로딩 화면), build_site(gui/static과 코드를 묶어 사이트 조립) | M8 |
+
+### 3.1 웹 버전 (D-22)
+```
+app.js → bridge.js → worker.js (Pyodide) → GuiApi → pipeline
+```
+- `gui/static/`의 화면과 `src/lineclean/`을 그대로 쓴다. `index.html`의 `data-mode="web"`만 다르다.
+- 계산은 하나씩 한다. 새 계산 요청이 오면 아직 시작하지 않은 옛 계산·검사는 버린다(`{stale: true}`). 이미 시작한 계산은 끝까지 간다.
+- 연 그림과 저장 결과는 Pyodide의 메모리 속 가상 파일이다. 저장 결과는 다운로드로 넘긴 뒤 지운다.
+- 라이브러리는 필요한 6개만 받는다(scikit-image의 의존성인 matplotlib·networkx 등은 쓰지 않음). scikit-image의 새 모듈을 쓰게 되면 `worker.js`의 `PACKAGES`를 확인한다.
 
 ## 4. 알고리즘 후보와 현재 판단
 **그래프 추출은 확정(D-8)**: `skeletonize` + α ≥ 16, 블러·히스테리시스 없음, 잔가지 가지치기.

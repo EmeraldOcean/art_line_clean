@@ -53,17 +53,20 @@ def stage_summary(options: Options) -> str:
   return f"덧그림 병합 {merge} · 떨림 완화 {onoff(options.smooth)} · 다시 그리기 {onoff(options.render)}"
 
 
-def gui_command(input_path: Path, plan: ExportPlan) -> str:
+def gui_command(input_path: Path, settings: Path | None) -> str:
   """저장한 설정으로 GUI를 다시 여는 명령."""
   parts = ["uv", "run", "python", "-m", "lineclean.gui", str(input_path)]
-  if plan.settings is not None:
-    parts += ["--config", str(plan.settings)]
+  if settings is not None:
+    parts += ["--config", str(settings)]
   return " ".join(shlex.quote(p) for p in parts)
 
 
 def export_result(stages: StageResult, checks: list[Check], cfg: Config, options: Options,
-                  input_path: Path, input_hash: str, plan: ExportPlan) -> list[Path]:
-  """결과를 저장하고 쓴 파일 목록을 돌려준다. 문제가 있으면 아무것도 쓰지 않고 ExportError."""
+                  input_path: Path, input_hash: str, plan: ExportPlan, names_only: bool = False) -> list[Path]:
+  """결과를 저장하고 쓴 파일 목록을 돌려준다. 문제가 있으면 아무것도 쓰지 않고 ExportError.
+
+  names_only: 설정 머리말에 경로 대신 파일 이름만 적는다 (웹 버전은 실제 경로를 모른다).
+  """
   bad = [c for c in checks if c.name == "nongeneration" and not c.ok]
   if bad:
     raise ExportError(f"{bad[0].message} — 원본에 없는 잉크가 있어 저장하지 않습니다.")
@@ -85,11 +88,13 @@ def export_result(stages: StageResult, checks: list[Check], cfg: Config, options
     make_sheet(stages.original, stages.rgba).save(buf, format="PNG")
     written.append(_write_new(plan.sheet, buf.getvalue()))
   if plan.settings is not None:
+    shown = (lambda p: Path(p.name)) if names_only else (lambda p: p)
+    source, settings = shown(Path(input_path)), shown(plan.settings)
     header = (f"lineclean GUI에서 저장한 설정\n"
-              f"원본: {input_path}\n"
-              f"결과: {plan.png}\n"
+              f"원본: {source}\n"
+              f"결과: {shown(plan.png)}\n"
               f"단계: {stage_summary(options)}\n"
-              f"이 설정으로 다시 열기 (단계는 위와 같이 켜기):\n  {gui_command(input_path, plan)}")
+              f"이 설정으로 다시 열기 (단계는 위와 같이 켜기):\n  {gui_command(source, settings)}")
     written.append(_write_new(plan.settings, config_to_toml(cfg, header).encode("utf-8")))
   return written
 

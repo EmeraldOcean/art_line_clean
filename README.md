@@ -15,7 +15,7 @@
 개발 중 — 진행 상황은 [docs/ROADMAP.md](docs/ROADMAP.md) 참고.
 
 ## 웹 버전
-설치하지 않고 PC 브라우저에서 쓴다: <https://emeraldocean.github.io/art_line_clean/> (배포 후 열린다)
+설치하지 않고 PC 브라우저에서 쓴다: <https://emeraldocean.github.io/art_line_clean/>
 
 - 화면과 계산 코드는 데스크톱과 같다. 그림은 브라우저 안에서만 처리하고 어디에도 올리지 않는다.
 - 처음 열 때 약 34MB를 내려받는다. 계산은 데스크톱보다 약 2배 걸린다.
@@ -104,9 +104,6 @@ uv run python experiments\m1_extract.py                   # M1 선 그래프 추
 uv run python web\build_site.py                           # 웹 버전 조립 → output\site\
 uv run python -m http.server -d output\site 8000          # 조립한 웹 버전 열어 보기 (http://localhost:8000)
 ```
-
-웹 버전은 main에 합쳐지면 GitHub Actions(`.github/workflows/web.yml`)가 테스트를 통과한 뒤 GitHub Pages에 배포한다.
-처음 한 번은 저장소 Settings → Pages에서 Source를 "GitHub Actions"로 골라야 한다.
 
 ## 폴더
 - `web/` 웹 버전 (계산 Worker, 화면 연결, 로딩 화면, 사이트 조립)
